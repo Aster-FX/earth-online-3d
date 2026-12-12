@@ -1,0 +1,108 @@
+# Data licence 数据许可
+
+The MIT licence in `LICENSE` covers the code: the pages, the programs in `src/`, and the original landmark models.
+`LICENSE` 里的 MIT 许可证只覆盖代码：网页、`src/` 里的程序，以及原创的地标模型。
+
+It does not cover the map. The files `site/<city>data/*.txt` (Singapore, the San Francisco Bay Area, New York, Hong Kong, Tokyo) are gzip stored as base64. They are a database derived from OpenStreetMap, and so is anything else in this repository that was extracted from OpenStreetMap.
+它不覆盖地图。`site/<city>data/*.txt`（新加坡、旧金山湾区、纽约、香港、东京）是存成 base64 的 gzip。这些文件是从 OpenStreetMap 派生的数据库；本仓库里其他从 OpenStreetMap 提取出来的内容也一样。
+
+## OpenStreetMap — ODbL 1.0
+
+Map data © OpenStreetMap contributors, licensed under the Open Database License (ODbL) 1.0.
+地图数据 © OpenStreetMap 贡献者，使用开放数据库许可（ODbL）1.0。
+
+- Full licence 全文: https://opendatacommons.org/licenses/odbl/1-0/
+- Short summary 简要说明: https://opendatacommons.org/licenses/odbl/summary/
+- How OpenStreetMap asks you to credit it 署名要求: https://www.openstreetmap.org/copyright
+
+What that means in practice 实际意味着：
+
+1. Credit the map where people can see it, as “© OpenStreetMap contributors”, with a link to https://www.openstreetmap.org/copyright when you can.
+   在别人能看见地图的地方署名 “© OpenStreetMap contributors”。能加链接时，链到 https://www.openstreetmap.org/copyright 。
+2. If you publicly use a database derived from these files (including these `.txt` files themselves), offer that database under the ODbL too. This is the share-alike rule.
+   如果公开使用从这些文件派生的数据库（包括这些 `.txt` 文件本身），那个数据库也必须用 ODbL 提供。这就是相同方式共享。
+3. A picture or video of the 3D city is a Produced Work. You may choose a licence for the picture, but the credit in (1) still has to be there.
+   这座三维城市的截图或视频属于“产生的作品”（Produced Work）。图片本身可以用别的许可，但第 (1) 条署名仍然要在。
+4. These files are provided as-is, with no warranty, the same way the code is.
+   这些文件按原样提供，没有担保，和代码一样。
+
+The pages show this credit in the corner of the map, and again in the line under the city name. Leave both in place.
+网页在地图角落、以及城市名下面的那一行，都会显示这句署名。请保留它们。
+
+## Singapore buildings — Overture and HDB 新加坡建筑
+
+The Singapore page’s data line also says “Overture” and “HDB3D”.
+新加坡页面的数据一行还写着 “Overture” 和 “HDB3D”。
+
+- Some building footprints are described in the code as OSM / Overture. Overture’s buildings theme is released under the ODbL, and Overture’s own example credit is “© OpenStreetMap contributors, Overture Maps Foundation”. That theme is a mix: it can also include Esri Community Maps, Google Open Buildings (CC BY 4.0), and Microsoft’s ML footprints (ODbL). This repository does not record which of those layers were baked in. If you republish the Singapore buildings, check the Overture release you built from: https://docs.overturemaps.org/attribution/
+  代码里有些建筑轮廓写成 OSM / Overture。Overture 的建筑主题按 ODbL 发布，他们自己的示例署名是 “© OpenStreetMap contributors, Overture Maps Foundation”。这个主题是混合的，还可能包含 Esri Community Maps、Google Open Buildings（CC BY 4.0）和微软的机器学习轮廓（ODbL）。本仓库没有记下当时用了其中哪几层。如果再发布新加坡的建筑，请对照你生成时用的那一版 Overture：https://docs.overturemaps.org/attribution/
+- HDB block attributes (height, year completed, shops) were read from `hdb3d-data-tree/hdb.json` while the data was built. That file is not in this repository, so its upstream licence text is not copied here. The Singapore stats card already names HDB3D. If you pass those attributes on, check the dataset you took them from; Singapore government open data is usually the Singapore Open Data Licence.
+  组屋的层高、竣工年份、底层店铺，是在生成数据时从 `hdb3d-data-tree/hdb.json` 读的。那个文件不在本仓库里，所以上游许可全文没有放在这里。新加坡的统计卡已经写了 HDB3D。如果继续分发这些属性，请核对你当时用的数据集；新加坡政府开放数据通常使用 Singapore Open Data Licence。
+
+## Hong Kong footbridges and walkways — Lands Department 香港天桥与行人通道：地政总署
+
+Since v46 (27 Nov 2026) `site/hkdata/hk3d.bin` holds only the Lands Department's infrastructure models: 411 footbridges, covered walkways, the Central–Mid-Levels escalator, kiosks and vents. The buildings are the project's own hand-made models and map footprints again. The notes below describe how the file was first built (v42–v45, when it also held buildings).
+自 v46（2026 年 11 月 27 日）起，`site/hkdata/hk3d.bin` 只含地政总署的基础设施模型：411 个天桥、有盖行人通道、中环至半山自动扶梯、报亭和通风口。建筑改回本项目自己的手工模型和地图轮廓。以下说明记录该文件最初的生成方式（v42–v45，当时也包含建筑）。
+
+`site/hkdata/hk3d.bin` held about 1,000 Hong Kong buildings (every building of 100 m or more on 49 map sheets, plus some podiums). The shapes are simplified from the Lands Department's 3D Visualisation Map (non-textured glTF models, HK1980 Grid; https://3d.map.gov.hk/ and the CSDI portal, datasets `landsd_rcd_1742809441342_98380` / `landsd_rcd_1671676915450_88604`). The names are from the Lands Department's Building dataset (CSDI `landsd_rcd_1637211194312_35158`, data.gov.hk package `hk-landsd-openmap-landsd-building`, revision 2026-10-20), matched to each model by its GeoRefNo id. The models carry no colour; the facade colours on the page are our approximation, not data.
+`site/hkdata/hk3d.bin` 里约有 1,000 栋香港建筑（49 个图幅内所有 100 米以上的楼，加上一些裙楼）。形状由地政总署“三维可视化地图”（无纹理 glTF 模型，香港 1980 方格网；https://3d.map.gov.hk/ 及 CSDI 平台）简化而来；名称来自地政总署“建筑物”数据集（CSDI `landsd_rcd_1637211194312_35158`，data.gov.hk 数据包 `hk-landsd-openmap-landsd-building`，2026-10-20 版），按 GeoRefNo 编号与模型对应。模型本身没有颜色，页面上的外墙颜色是我们的近似，不是数据。
+
+Terms 条款: DATA.GOV.HK Terms and Conditions of Use (https://data.gov.hk/en/terms-and-conditions) and the Lands Department's terms for its map data. Use, including commercial use, is free on condition that you credit the source and acknowledge that the Government owns the data.
+使用（包括商业用途）免费，条件是注明来源，并承认数据归政府所有。
+
+Suggested credit 建议署名：
+
+> Source: HKSAR Government, Lands Department (3D Visualisation Map; Building), via DATA.GOV.HK.
+
+The Hong Kong page shows “Footbridges · HKSAR Government, Lands Department” in the map corner. Leave it there.
+香港页面在地图角落显示 “Footbridges · HKSAR Government, Lands Department”。请保留。
+
+## Downloaded 3D models — Sketchfab, CC BY 4.0 下载的三维模型：Sketchfab，CC BY 4.0
+
+These models in `site/hkdata/models/` are by other authors, under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/). They were optimised (WebP textures of at most 1024 px, quantised meshes) and scaled to real sizes; the author must be credited.
+`site/hkdata/models/` 里的这些模型由其他作者创作，采用知识共享署名 4.0 许可。我们做了压缩（WebP 贴图最大 1024 像素、量化网格）并按真实尺寸缩放；必须署名作者。
+
+- `boc_raise3d.glb`: “Bank of China Tower” by Raise3D, https://sketchfab.com/3d-models/b99aa9bd3f574287bfb3e208705752de
+- `taxi.glb`: “Taxi” by businessyuen, https://sketchfab.com/3d-models/8ded9c1a90eb40f387e05b2b6cc6de62
+- `bus.glb`: “Bus” by businessyuen, https://sketchfab.com/3d-models/cc159e95590b49999c6e08793eb0a76a
+
+The Hong Kong page shows “Models · Raise3D, businessyuen (CC BY 4.0)” in the map corner. Leave it there.
+香港页面在地图角落显示 “Models · Raise3D, businessyuen (CC BY 4.0)”。请保留。
+
+## Shenzhen and Dongguan buildings — Overture, 3D-GloBFP, CTBUH 深圳、东莞建筑
+
+On the Greater Bay page, the Shenzhen and Dongguan buildings (`site/gbadata/gba_bld*.txt`, made by `src/gbareal/szdg/`) come from three sources:
+大湾区页面上深圳、东莞的楼（`site/gbadata/gba_bld*.txt`，由 `src/gbareal/szdg/` 生成）来自三个来源：
+
+- **Footprints 轮廓**: Overture Maps buildings, release 2026-11-18.0. In Shenzhen and Dongguan these are OpenStreetMap buildings (ODbL) and the *East Asian buildings* machine-learning footprints by Shi et al. (Zenodo doi:10.5281/zenodo.8174931, CC BY 4.0). Credit: “© OpenStreetMap contributors, Overture Maps Foundation” and Shi et al. https://docs.overturemaps.org/attribution/
+  Overture Maps 2026-11-18.0 版的建筑：在深圳、东莞是 OpenStreetMap 的楼（ODbL）和 Shi 等人的“东亚建筑”机器学习轮廓（CC BY 4.0）。
+- **Heights of ordinary buildings 普通楼的高度**: where OpenStreetMap has no height or floor count, the height is from 3D-GloBFP (Che et al. 2024, *Earth System Science Data* 16:5357; Zenodo 15487006; CC BY 4.0). These are machine-learning estimates for the year 2020, about ±13 m, and far too low for towers. Buildings with no 3D-GloBFP match get an estimate by footprint size.
+  OpenStreetMap 没有高度或层数的楼，用 3D-GloBFP 的高度（机器学习估算，2020 年，误差约 ±13 米，高楼严重偏低）。连 3D-GloBFP 也没有的，按占地面积估算。
+- **Heights of tall buildings 高楼的高度**: the CTBUH Skyscraper Center (https://www.skyscrapercenter.com/), cross-checked with Wikipedia (CC BY-SA), Wikidata (CC0) and OpenStreetMap; lists in `src/gbareal/szdg/data/`. CTBUH information is available for public use when CTBUH is cited. Unfinished towers (under construction, stalled, on hold) do not get their planned height.
+  高楼高度来自 CTBUH（国际高层建筑与都市人居学会），并用维基百科、维基数据和 OpenStreetMap 核对；清单在 `src/gbareal/szdg/data/`。引用 CTBUH 即可公开使用。未建成的楼（在建、停工、搁置）不用规划高度。
+
+Building types and facade colours are our approximations, not data.
+建筑类型和外墙颜色是我们的近似，不是数据。
+
+## Terrain 地形
+
+Terrain heights come from AWS Terrain Tiles (Mapzen / Tilezen terrarium tiles, zoom 12):
+https://registry.opendata.aws/terrain-tiles/
+
+The registry points at the Tilezen attribution list:
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+These five cities do not use the whole global mix. The sources that apply here are:
+
+- San Francisco Bay Area and New York: USGS 3DEP, plus SRTM and GMTED2010, courtesy of the U.S. Geological Survey. Public domain in the United States. The USGS asks for credit when you publish or redistribute.
+- Singapore, Hong Kong and Tokyo, and the coarser fill everywhere: SRTM and GMTED2010, courtesy of the U.S. Geological Survey. SRTM is distributed by the USGS; a copyright notice is asserted for products distributed outside the United States, and no copyright is claimed under the US Copyright Act. Credit is requested.
+- Sea floor and water fill: ETOPO1, U.S. National Oceanic and Atmospheric Administration (NOAA). Public domain in the United States. Not for navigation. A work made mostly of this material should say that the U.S. Government material in it is not copyrighted in the United States.
+
+Suggested credit 建议署名：
+
+> 3DEP, SRTM and GMTED2010 terrain data courtesy of the U.S. Geological Survey. ETOPO1 terrain data courtesy of the U.S. National Oceanic and Atmospheric Administration.
+
+这五座城市没有用到全球图块里的其他国家高程（ArcticDEM、澳大利亚、奥地利、加拿大、EU-DEM、墨西哥、新西兰、挪威、英国环境署等）。如果以后把地图扩到那些地区，再按上面的 Tilezen 清单补署名。
+
+The corner of the map also carries a short “Terrain · USGS / NOAA” line so the credit sits next to the map, not only in this file.
+地图角落还有一行短的 “Terrain · USGS / NOAA”，让地形署名和地图放在一起，而不只写在这个文件里。

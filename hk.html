@@ -1,0 +1,529 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<script>
+/* Phone / iPad (including iPadOS pretending to be a Mac) before first paint, so the slim bar does not flash. */
+(function(){
+  var ua = navigator.userAgent || '';
+  var iPadOS = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  var iOS = /iPhone|iPad|iPod/.test(ua) || iPadOS;
+  var coarse = window.matchMedia('(pointer: coarse)').matches;
+  var small = Math.min(screen.width || 0, screen.height || 0) < 900;
+  var low = navigator.deviceMemory && navigator.deviceMemory <= 4;
+  window.CB_MOBILE = !!(iOS || (coarse && small) || (coarse && low));
+  window.CB_PHONE = window.CB_MOBILE && window.matchMedia('(max-width: 900px)').matches;
+  if (window.CB_MOBILE) document.documentElement.classList.add('cb-mobile');
+  if (window.CB_PHONE) document.documentElement.classList.add('cb-phone');
+})();
+</script>
+<meta name="citybrush-map" content="hk">
+<title>City Brush · Hong Kong</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* Layout: full-bleed 3D island (plaster planning model); tabbed drafting panel left, city card right, map labels in between */
+:root{
+  --paper:#e3e1d9;
+  --panel:#f8f7f3;
+  --panel-2:#efede6;
+  --ink:#1b1e1c;
+  --muted:#686b65;
+  --rule:#d8d5cb;
+  --accent:#244d43;
+  --accent-ink:#f8f7f3;
+  --hint-bg:rgba(27,30,28,.84);
+  --hint-fg:#f3f1ea;
+  --halo:rgba(248,247,243,.92);
+  --font-ui:"Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:100%}
+body{background:var(--paper);color:var(--ink);font-family:var(--font-ui);overflow:hidden;-webkit-font-smoothing:antialiased;touch-action:manipulation}
+button,a,input,label{touch-action:manipulation}
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;touch-action:none;outline:none}
+button{font:inherit;color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.panel{position:fixed;left:16px;top:calc(16px + env(safe-area-inset-top,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));width:316px;background:var(--panel);border:1px solid var(--rule);border-radius:10px;box-shadow:0 10px 32px rgba(27,30,28,.13);display:flex;flex-direction:column;overflow:hidden;z-index:3}
+.panel.collapsed{bottom:auto}
+.panel.collapsed .tabs,.panel.collapsed .panel-body{display:none}
+.panel-peek{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));top:calc(12px + env(safe-area-inset-top,0px));z-index:5;width:36px;height:36px;border:1px solid var(--rule);border-radius:8px;background:var(--panel);box-shadow:0 6px 18px rgba(27,30,28,.16);font-size:18px;line-height:1;cursor:pointer}
+body.panel-away .panel{display:none}
+body:not(.panel-away) .panel-peek{display:none}
+.panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:14px 16px 10px}
+.brand h1{font-size:19px;font-weight:700;letter-spacing:.04em;margin:0;line-height:1.2}
+.cityseg{margin-top:9px;max-width:250px}.cityseg button{line-height:1.25;padding:6px 6px}.cityseg button small{display:block;font:400 9.5px var(--font-mono);color:var(--muted)}.cityseg button[aria-pressed="true"]{background:var(--ink);color:var(--panel)}.cityseg button[aria-pressed="true"] small{color:var(--panel);opacity:.75}
+.brand .sub{display:block;margin-top:4px;font:400 10.5px/1.45 var(--font-mono);color:var(--muted)}
+.icon-btn{border:1px solid var(--rule);background:var(--panel);border-radius:6px;padding:4px 9px;font-size:12px;cursor:pointer;flex:none}
+#collapse small{display:block;font:400 9px var(--font-mono);color:var(--muted);letter-spacing:0}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--rule);padding:0 8px}
+.tab{border:0;background:none;padding:8px 2px 8px;font-size:12.5px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;display:flex;flex-direction:column;align-items:center;gap:1px}
+.tab small{font:400 9.5px var(--font-mono);letter-spacing:.04em}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink);font-weight:500}
+.panel-body{overflow:auto;padding:14px 16px 18px;min-height:0;flex:1}
+.pane{display:flex;flex-direction:column;gap:18px}
+section{display:flex;flex-direction:column;gap:10px}
+h2{margin:0;font-size:13px;font-weight:500;display:flex;gap:8px;align-items:baseline}
+h2 span{font:400 10.5px var(--font-mono);color:var(--muted);letter-spacing:.07em;text-transform:uppercase}
+
+.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.tool{appearance:none;border:1px solid var(--rule);background:var(--panel);border-radius:7px;padding:7px 2px 6px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;min-width:0}
+.tool .sw{width:20px;height:20px;border-radius:4px;background:var(--sw);display:grid;place-items:center;font:500 11px var(--font-mono);color:#fff}
+.tool .sw.line{background:var(--panel-2);color:var(--ink);border:1px solid var(--rule)}
+.tool span{font-size:11.5px;line-height:1.2;white-space:nowrap}
+.tool small{font:400 9.5px var(--font-mono);color:var(--muted)}
+.tools.t5{grid-template-columns:repeat(5,1fr);gap:5px}
+.tools.t5 .tool span{font-size:10.5px;white-space:normal;text-align:center}
+.tools.t5 .tool small{font-size:8.5px;text-align:center}
+.tool[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:var(--panel-2)}
+.slider{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:var(--muted)}
+.slider output{font:500 12px var(--font-mono);color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent);margin:0}
+.note{margin:0;font-size:11px;line-height:1.55;color:var(--muted)}
+
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--rule);background:var(--panel);border-radius:999px;padding:5px 11px;font-size:12px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.seedrow{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}
+.seedrow .ghost{padding:5px 10px;line-height:1.25}
+.seedrow .ghost small{font:400 9.5px var(--font-mono);color:var(--muted)}
+.txt.mono{font:500 14px var(--font-mono)}
+.params{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0;padding:9px 12px;background:var(--panel-2);border-radius:7px;font:400 11px/1.5 var(--font-mono)}
+.params dt{color:var(--muted)}
+.params dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+
+.primary{background:var(--accent);color:var(--accent-ink);border:0;border-radius:7px;padding:10px;font-weight:500;font-size:13.5px;cursor:pointer}
+.primary:hover{filter:brightness(1.12)}
+.primary:disabled{opacity:.55;cursor:default}
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.row3 button,.row2 button,.ghost{border:1px solid var(--rule);background:var(--panel);border-radius:7px;padding:7px 4px;font-size:12px;cursor:pointer;line-height:1.3}
+.row3 button small,.row2 button small{display:block;font:400 9.5px var(--font-mono);color:var(--muted)}
+.row3 button:hover,.row2 button:hover,.ghost:hover{background:var(--panel-2)}
+.checks{display:flex;flex-direction:column;gap:7px;font-size:12.5px}
+.checks label{display:flex;gap:8px;align-items:center;cursor:pointer}
+.checks input{accent-color:var(--accent);margin:0}
+.checks small{font:400 10px var(--font-mono);color:var(--muted)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--rule);border-radius:7px;overflow:hidden}
+.seg button{border:0;background:var(--panel);padding:7px 4px;font-size:12px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--rule)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+.field{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted)}
+.txt{width:100%;box-sizing:border-box;border:1px solid var(--rule);border-radius:6px;padding:7px 9px;font:500 14px var(--font-ui);color:var(--ink);background:var(--panel)}
+.dlist{display:flex;flex-direction:column;gap:8px}
+.drow{display:grid;grid-template-columns:12px minmax(0,1fr);gap:4px 10px;align-items:center}
+.drow i{width:12px;height:12px;border-radius:3px;background:var(--sw)}
+.drow input{border:1px solid transparent;border-radius:5px;padding:4px 6px;font:500 13px var(--font-ui);background:none;color:var(--ink);min-width:0;width:100%;box-sizing:border-box}
+.drow input:hover,.drow input:focus{border-color:var(--rule);background:var(--panel)}
+.drow .meta{grid-column:2;font:400 10.5px var(--font-mono);color:var(--muted);padding-left:7px;font-variant-numeric:tabular-nums}
+.kv{display:grid;grid-template-columns:1fr auto;gap:5px 12px;margin:0;font-size:12px}
+.kv dt{color:var(--muted)}
+.kv dt small{font:400 9.5px var(--font-mono);margin-left:4px}
+.kv dd{margin:0;font:500 12.5px var(--font-mono);text-align:right;font-variant-numeric:tabular-nums}
+.ramp{display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
+.ramp i{display:inline-block;width:16px;height:5px;border-radius:2px;margin-right:4px;vertical-align:2px}
+.progress{height:4px;background:var(--panel-2);border-radius:2px;overflow:hidden}
+.progress b{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+
+.stats{position:fixed;right:16px;top:calc(16px + env(safe-area-inset-top,0px));width:256px;background:var(--panel);border:1px solid var(--rule);border-radius:10px;box-shadow:0 10px 32px rgba(27,30,28,.13);padding:14px 16px;z-index:3}
+.stats-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.stats.collapsed{width:auto;max-width:256px;padding:10px 12px}
+.stats.collapsed .cityen,.stats.collapsed #statList{display:none}
+.stats.collapsed .city{font-size:16px}
+.stats .city{font-size:22px;font-weight:700;letter-spacing:.06em;line-height:1.15;margin:0;overflow-wrap:anywhere}
+.stats .cityen{font:400 10.5px var(--font-mono);color:var(--muted);margin:3px 0 10px;display:flex;justify-content:space-between;gap:8px}
+.stats dl{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:0;font-size:12px}
+.stats dt{color:var(--muted);white-space:nowrap}
+.stats dt small{font:400 9.5px var(--font-mono);margin-left:4px}
+.stats dd{margin:0;font:500 12.5px var(--font-mono);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.stats dd.pop{font-size:15px}
+
+#labels{position:fixed;inset:0;pointer-events:none;z-index:2;overflow:hidden}
+.lbl{position:absolute;left:0;top:0;white-space:nowrap;text-align:center;text-shadow:0 0 3px var(--halo),0 0 6px var(--halo),0 0 10px var(--halo);color:var(--ink);will-change:transform}
+.lbl.d{pointer-events:auto;cursor:pointer;border:0;background:none;padding:2px 4px}
+.lbl.d b{display:block;font-size:15px;font-weight:700;letter-spacing:.12em}
+.lbl.d small{display:block;font:500 9.5px var(--font-mono);letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.lbl.n{font-size:12px;font-weight:500;letter-spacing:.1em;color:#3d5c69}
+.lbl.n.peak{color:#5a4f3c}
+.lbl.n.bridge{color:#4a4a46;font-size:11px}
+.lbl.n.tunnel{color:#5b5248;font-size:11px}
+body.night .lbl.n.tunnel{color:#f0c890}
+.lbl.n.lm{color:#6a4a2a;font-size:12.5px;font-weight:700}
+body.night .lbl.n.lm{color:#ffe2b0}
+.lbl.n small{display:block;font:400 9.5px var(--font-mono);letter-spacing:.04em}
+.lbl.n.poi{font-size:11px;font-weight:600;color:#3b4a52;letter-spacing:.04em}
+.lbl.n.poi.big{font-size:12px;color:#2a3a44}
+.lbl.n.poi small{font-size:8.5px}
+body.night .lbl.n.poi{color:#e6eef4}
+.lbl.city{pointer-events:auto;cursor:pointer;border:0;background:none;padding:2px 6px;color:var(--ink)}
+.lbl.city b{display:block;font-size:22px;font-weight:800;letter-spacing:.24em}
+.lbl.city small{display:block;font:500 10.5px var(--font-mono);letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+.lbl.n.tr{color:#34507e;font-size:12px;font-weight:600}
+.lbl.n.hw{color:#2c6a43;font-size:11px;font-weight:600}
+.lbl.n.hw.coast{color:#2d6a86}
+body.night .lbl.n.tr{color:#c8d8ff}
+body.night .lbl.n.hw{color:#bfe8c8}
+body.night .lbl.city small{color:#aeb6c4}
+.dcity{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;margin-top:6px;padding-top:10px;border-top:1px solid var(--rule)}
+.dcity:first-child{margin-top:0;padding-top:0;border-top:0}
+.dcity input{border:1px solid transparent;border-radius:5px;padding:3px 6px;font:700 14px var(--font-ui);background:none;color:var(--ink);min-width:0;width:100%;box-sizing:border-box;letter-spacing:.08em}
+.dcity input:hover,.dcity input:focus{border-color:var(--rule);background:var(--panel)}
+.dcity .meta{grid-column:1/-1;font:400 10.5px var(--font-mono);color:var(--muted);padding-left:7px}
+.dcity button{border:1px solid var(--rule);background:var(--panel);border-radius:6px;padding:3px 8px;font-size:11.5px;cursor:pointer}
+.dcity b.un{font-size:13px;padding-left:7px}
+
+.dock{position:fixed;left:calc(50% + 30px);transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(660px, calc(100% - 650px));z-index:4;display:flex;flex-direction:column}
+.dock-tabs{display:grid;grid-template-columns:repeat(6,1fr);background:#1f2a2f;border-radius:12px;padding:5px;gap:4px;box-shadow:0 12px 34px rgba(16,22,26,.32)}
+.dtab{border:0;background:transparent;color:#c9d2d6;border-radius:8px;padding:6px 2px 5px;cursor:pointer;display:grid;grid-template-columns:auto auto;column-gap:6px;align-items:center;justify-content:center}
+.dtab i{grid-row:span 2;font-style:normal;font-size:18px;line-height:1;width:26px;height:26px;display:grid;place-items:center;border-radius:6px;background:#2d3b42}
+.dtab span{font-size:12.5px;font-weight:600;text-align:left;color:#eef2f3}
+.dtab small{font:400 9px var(--font-mono);letter-spacing:.06em;text-transform:uppercase;text-align:left}
+.dtab:hover{background:#2a373d}
+.dtab[aria-selected="true"]{background:#e9e6dc;color:#1b1e1c}
+.dtab[aria-selected="true"] span{color:#1b1e1c}
+.dtab[aria-selected="true"] i{background:#1f2a2f;color:#f1d78a}
+.tray{position:absolute;left:0;right:0;bottom:calc(100% + 8px);background:var(--panel);border:1px solid var(--rule);border-radius:12px;box-shadow:0 12px 34px rgba(27,30,28,.2);padding:10px 12px 12px;display:flex;flex-direction:column;gap:9px;max-height:min(330px, 46vh);overflow:auto}
+.tray.closed{display:none}
+.densrow{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center;font-size:12px;color:var(--muted)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0;font-size:11.5px}
+.keys dt{font:500 11px var(--font-mono);color:var(--ink);white-space:nowrap}
+.keys dd{margin:0;color:var(--muted)}
+body.noui .panel,body.noui .stats,body.noui .dock,body.noui .timebar,body.noui .scalebar{display:none!important}
+.uihint{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--hint-bg);color:var(--hint-fg);font:400 11.5px var(--font-mono);padding:6px 12px;border-radius:999px;z-index:5;pointer-events:none;opacity:.75}
+.tray-head{display:flex;align-items:baseline;gap:10px}
+.tray-head b{font-size:14px}
+.tray-head span{font:400 10.5px var(--font-mono);color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tray-x{border:0;background:none;font-size:18px;line-height:1;cursor:pointer;color:var(--muted);padding:0 4px}
+.tray-pane{display:flex;flex-direction:column;gap:9px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px}
+.tiles .tool{padding:8px 2px 7px}
+.tiles .tool .sw{width:26px;height:26px;font-size:12px;border-radius:6px}
+.tray-foot{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;border-top:1px solid var(--rule);padding-top:8px}
+.tray-foot .slider{gap:10px;white-space:nowrap}
+.lmbar{display:grid;grid-template-columns:auto auto minmax(80px,1fr) auto auto;gap:8px;align-items:center}
+.lmbar .ghost{padding:6px 8px;font-size:11.5px;white-space:nowrap}
+.slider.mini{gap:6px;white-space:nowrap}
+#lmChips{max-height:120px;overflow:auto}
+/* 载入提示放在时间条下面，不要盖住「黎明 / 正午 / 黄昏 / 夜晚」。
+   The loading pill sits under the time bar, so it does not cover Dawn / Noon / Dusk / Night. */
+.busy{position:fixed;left:50%;top:calc(118px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:var(--ink);color:var(--panel);font:500 12px var(--font-mono);padding:6px 12px;border-radius:6px;z-index:6;white-space:nowrap;max-width:min(420px,calc(100% - 32px));overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+
+.timebar{position:fixed;left:calc(50% + 30px);transform:translateX(-50%);top:calc(16px + env(safe-area-inset-top,0px));width:min(600px, calc(100% - 680px));display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--rule);border-radius:10px;box-shadow:0 10px 32px rgba(27,30,28,.16);padding:9px 12px;z-index:3;box-sizing:border-box}
+.tplay{width:34px;height:34px;border-radius:50%;border:1px solid var(--rule);background:var(--panel-2);cursor:pointer;font-size:12px;flex:none}
+.tplay[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+.tread{display:flex;flex-direction:column;min-width:74px}
+.tread b{font:500 17px var(--font-mono);font-variant-numeric:tabular-nums;line-height:1.1}
+.tread small{font-size:10.5px;color:var(--muted);white-space:nowrap}
+.timebar input[type=range]{flex:1;min-width:120px}
+.tpre{display:flex;gap:4px}
+.tpre button{border:1px solid var(--rule);background:var(--panel);border-radius:6px;padding:5px 8px;font-size:12px;cursor:pointer}
+.tpre button:hover{background:var(--panel-2)}
+body.night{--halo:rgba(10,14,24,.88)}
+body.night .lbl{color:#eef1f6}
+body.night .lbl.d small,body.night .lbl.n small{color:#aeb6c4}
+body.night .lbl.n{color:#bcd3e6}
+body.night .lbl.n.peak{color:#e6d8bd}
+body.night .lbl.n.bridge{color:#f2dfb5}
+.scalebar{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:2;display:flex;flex-direction:column;align-items:flex-end;gap:3px;background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:6px 9px 5px;font:500 11px var(--font-mono);color:var(--ink);font-variant-numeric:tabular-nums;pointer-events:none}
+.scalebar b{display:block;height:5px;border:1.5px solid var(--ink);border-top:0;width:100px;box-sizing:border-box}
+@media (max-width:1240px) and (min-width:761px){.scalebar{bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
+@media (max-width:760px){.scalebar{display:none}}
+/* Map credit. ODbL wants “© OpenStreetMap contributors” on the map itself.
+   This chip stays when the side panel is collapsed and when Hide UI (H) hides the other chrome.
+   地图署名。ODbL 要求在地图上能看见 “© OpenStreetMap contributors”。
+   收起侧栏、或按 H 隐藏界面时，这一小条仍然留着。 */
+.osmcredit{position:fixed;right:16px;bottom:calc(58px + env(safe-area-inset-bottom,0px));z-index:5;display:flex;flex-direction:column;align-items:flex-end;gap:1px;max-width:min(280px,calc(100% - 32px));background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:4px 8px 5px;font:400 10.5px/1.35 var(--font-mono);color:var(--muted);pointer-events:auto}
+.osmcredit a{color:var(--ink);text-decoration:none}
+.osmcredit a:hover{text-decoration:underline}
+body.noui .osmcredit{bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+@media (max-width:1240px) and (min-width:761px){.osmcredit{bottom:calc(128px + env(safe-area-inset-bottom,0px))}body.noui .osmcredit{bottom:calc(12px + env(safe-area-inset-bottom,0px))}}
+@media (max-width:760px){.osmcredit{right:10px;bottom:calc(52px + env(safe-area-inset-bottom,0px));font-size:10px}}
+@media (max-width:1240px) and (min-width:761px){.timebar{left:348px;right:16px;width:auto;transform:none}.dock{left:348px;right:16px;width:auto;transform:none}}
+@media (max-width:760px){
+  /* 竖屏把标题、时间条和底栏压矮，把屏幕留给城市。 */
+  .panel-head{padding:6px 8px 4px;gap:6px}
+  .brand h1{font-size:15px}
+  .brand > .sub{margin-top:1px;font-size:9px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .panel.collapsed{top:calc(6px + env(safe-area-inset-top,0px));bottom:auto;left:8px;right:8px;width:auto;height:auto}
+  .panel:not(.collapsed){top:auto;bottom:calc(6px + env(safe-area-inset-bottom,0px));left:8px;right:8px;width:auto;height:min(58dvh,480px)}
+  .cityseg{margin-top:4px}
+  .cityseg button{padding:2px 3px;font-size:12px}
+  .cityseg button small{font-size:8px}
+  .timebar{left:8px;right:8px;width:auto;transform:none;top:auto;bottom:calc(46px + env(safe-area-inset-bottom,0px));gap:4px;padding:4px 6px}
+  .timebar button,.tpre button{padding:2px 5px;font-size:11px}
+  .tplay{width:26px;height:26px}
+  .tread b{font-size:14px}
+  .panel:not(.collapsed) ~ .timebar{top:calc(6px + env(safe-area-inset-top,0px));bottom:auto}
+  .dock{left:6px;right:6px;width:auto;transform:none;bottom:calc(4px + env(safe-area-inset-bottom,0px))}
+  .dock-tabs{display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:3px;gap:2px;border-radius:10px}
+  .dtab{flex:0 0 auto;min-width:42px;padding:3px 1px 2px;grid-template-columns:1fr;justify-items:center}
+  .dtab i{grid-row:auto}.dtab small{display:none}.dtab span{font-size:10px;text-align:center}
+  .busy{top:auto;bottom:calc(158px + env(safe-area-inset-bottom,0px));max-width:calc(100% - 20px)}
+  .lmbar{grid-template-columns:1fr 1fr}
+  .tpre{width:100%;justify-content:space-between}
+  .tpre button{flex:1}
+  .cityseg{max-width:none}
+}
+/* Phone: only View and Drive. The rest of the chrome stays on a desktop. */
+html.cb-phone .timebar,
+html.cb-phone .scalebar,
+html.cb-phone .sndmenu,
+html.cb-phone .wxmenu{display:none!important}
+html.cb-phone .dock{
+  left:50%;right:auto;width:min(420px,calc(100% - 24px));transform:translateX(-50%);
+  bottom:calc(10px + env(safe-area-inset-bottom,0px));
+}
+html.cb-phone .dock-tabs{
+  display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px;overflow:visible!important;
+  padding:6px;border-radius:18px;
+  background:rgba(255,255,255,.62);
+  -webkit-backdrop-filter:blur(18px) saturate(1.25);
+  backdrop-filter:blur(18px) saturate(1.25);
+  border:1px solid rgba(255,255,255,.7);
+  box-shadow:0 10px 30px rgba(16,22,26,.18);
+}
+html.cb-phone .dock-tabs .dtab:not([data-cat="view"]):not([data-cat="f1"]){display:none!important}
+html.cb-phone .dtab[data-cat="view"],
+html.cb-phone .dtab[data-cat="f1"]{
+  width:100%;min-height:52px;min-width:0!important;padding:8px 12px;border-radius:14px;overflow:visible!important;
+  display:flex!important;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.5);color:#1b1e1c;
+}
+html.cb-phone .dtab i,html.cb-phone .dtab small{display:none!important}
+html.cb-phone .dtab span{font-size:17px!important;font-weight:650;line-height:1.1;letter-spacing:.01em;text-align:center;color:inherit!important;max-width:none!important;white-space:nowrap}
+html.cb-phone .dtab[aria-selected="true"]{background:#1f2a2f;color:#f6f4ee}
+html.cb-phone .dtab[aria-selected="true"] span{color:#f6f4ee!important}
+html.cb-phone .busy{
+  top:auto;bottom:calc(86px + env(safe-area-inset-bottom,0px));
+  max-width:min(340px,calc(100% - 28px));
+}
+html.cb-phone .osmcredit{
+  top:calc(8px + env(safe-area-inset-top,0px));
+  right:10px;bottom:auto;left:auto;
+  flex-direction:row;align-items:center;gap:0;
+  max-width:calc(100% - 64px);
+  background:transparent;border:0;box-shadow:none;padding:0;border-radius:0;
+  font:500 9px/1.2 var(--font-mono);
+  color:rgba(27,30,28,.78);
+  text-shadow:0 1px 0 rgba(255,255,255,.9), 0 0 8px rgba(255,255,255,.95);
+  white-space:nowrap;
+}
+html.cb-phone .osmcredit a{color:inherit}
+html.cb-phone .osmcredit span::before{content:"  ·  "}
+html.cb-phone body.noui .osmcredit{top:calc(8px + env(safe-area-inset-top,0px));bottom:auto}
+/* tilt-shift row in the View tray (v16 tilt) */
+.tiltrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.tiltrow>button{border:1px solid var(--rule);background:var(--panel);border-radius:7px;padding:7px 10px;font-size:12px;cursor:pointer;white-space:nowrap;flex:none}
+.tiltrow>button:hover{background:var(--panel-2)}
+.tiltrow>button[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.tiltrow .tp{display:flex;align-items:center;gap:8px;flex:1 1 150px;min-width:0}
+.tiltrow .tp input{flex:1;min-width:50px}
+.tiltrow:not(.on) .tp{opacity:.6}
+.tray:has(.tray-pane[data-cat="view"]:not([hidden])){max-height:min(388px, 54vh)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div id="stage" aria-label="Hong Kong 3D view"></div>
+<div id="labels"></div>
+<button type="button" class="panel-peek" id="panelPeek" hidden aria-label="Show panel" title="Show panel">☰</button>
+
+<aside class="panel collapsed" id="panel">
+  <header class="panel-head">
+    <div class="brand">
+      <h1>City Brush</h1>
+      <span class="sub">City Brush · Hong Kong 1:1 · Real map · © OpenStreetMap contributors</span>
+      <div class="seg cityseg" role="group" aria-label="Map"><button type="button" data-city="sg">Singapore</button><button type="button" data-city="bay">SF Bay Area</button><button type="button" data-city="nyc">New York</button></div>
+    </div>
+    <button class="icon-btn" id="panelHide" type="button" aria-label="Hide panel" title="Hide panel">‹</button>
+    <button class="icon-btn" id="collapse" aria-expanded="false" aria-controls="panelBody" title="Generator tools">Advanced</button>
+  </header>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-plan" aria-selected="true" aria-controls="pane-plan">Plan</button>
+    <button class="tab" role="tab" id="tab-dist" aria-selected="false" aria-controls="pane-dist">Districts</button>
+    <button class="tab" role="tab" id="tab-traffic" aria-selected="false" aria-controls="pane-traffic">Traffic</button>
+    <button class="tab" role="tab" id="tab-terrain" aria-selected="false" aria-controls="pane-terrain">Terrain</button>
+  </div>
+  <div class="panel-body" id="panelBody">
+
+    <div class="pane" id="pane-plan" role="tabpanel" aria-labelledby="tab-plan">
+      <section>
+        <h2>Style preset</h2>
+        <div class="chips" id="styles"></div>
+        <p class="note" id="styleNote"></p>
+        <dl class="params" id="params"></dl>
+      </section>
+      <section>
+        <h2>Variation</h2>
+        <div class="seedrow">
+          <label class="field" for="seedIn">Seed<input class="txt mono" id="seedIn" inputmode="numeric" maxlength="10"></label>
+          <button class="ghost" id="seedRoll">Shuffle</button>
+        </div>
+        <label class="slider" for="varR"><span>Randomness</span><output id="varOut" for="varR">50%</output></label>
+        <input type="range" id="varR" min="0" max="100" step="5" value="50">
+        <p class="note">The same seed always gives the same city. 0% looks planned and uniform; 100% looks grown over time.</p>
+        <p class="note">Building traits</p>
+        <div class="chips" id="traits"></div>
+        <p class="note">Bridge type</p>
+        <div class="chips" id="btypes"></div>
+        <p class="note" id="btypeNote"></p>
+      </section>
+      <section>
+        <h2>Generate</h2>
+        <div class="row3">
+          <button id="reseed">Reseed</button>
+          <button id="undo">Undo</button>
+          <button id="sample">Sample</button>
+        </div>
+        <button class="ghost" id="clear">Clear cities (keep the network)</button>
+        <div class="row2">
+          <button id="rebuildNet">Rebuild network</button>
+          <button id="toCap">Capital</button>
+        </div>
+        <div class="checks">
+          <label for="showNet"><input type="checkbox" id="showNet" checked> Regional transport</label>
+        </div>
+        <div class="checks">
+          <label for="tint"><input type="checkbox" id="tint" checked> Tint buildings by zone</label>
+        </div>
+        <div>
+          <p class="note" style="margin-bottom:6px">Ground layer</p>
+          <div class="seg" role="group" aria-label="Ground layer">
+            <button id="ov-zone" aria-pressed="true">Zoning</button>
+            <button id="ov-dist" aria-pressed="false">Districts</button>
+            <button id="ov-arch" aria-pressed="false">Style</button>
+            <button id="ov-none" aria-pressed="false">None</button>
+          </div>
+        </div>
+        <div class="checks">
+          <label for="showPoi"><input type="checkbox" id="showPoi" checked> Facility labels</label>
+        </div>
+      </section>
+    </div>
+
+    <div class="pane" id="pane-dist" role="tabpanel" aria-labelledby="tab-dist" hidden>
+      <section>
+        <h2>Names</h2>
+        <label class="field" for="cityName">Region name<input class="txt" id="cityName" value="Chengwan" maxlength="16"></label>
+        <label class="field" for="cityEn">English name<input class="txt" id="cityEn" value="Chengwan Island" maxlength="24"></label>
+        <p class="note">Rename cities in the list below. Stations, ports and expressways follow.</p>
+      </section>
+      <section>
+        <h2>Divisions</h2>
+        <label class="slider" for="kDist"><span>Districts per city</span><output id="kOut" for="kDist">Auto</output></label>
+        <input type="range" id="kDist" min="1" max="9" step="1" value="1">
+        <button class="primary" id="redivide">Re-divide</button>
+        <p class="note">Superblocks are clustered. Boundaries follow arterials and avoid crossing water. New blocks join the nearest district.</p>
+        <div class="checks">
+          <label for="showBounds"><input type="checkbox" id="showBounds" checked> Boundaries and labels</label>
+        </div>
+      </section>
+      <section>
+        <h2>District list</h2>
+        <p class="note">Click a name to rename it.</p>
+        <div class="dlist" id="dlist"></div>
+      </section>
+    </div>
+
+    <div class="pane" id="pane-traffic" role="tabpanel" aria-labelledby="tab-traffic" hidden>
+      <section>
+        <h2>AM peak</h2>
+        <button class="primary" id="runTraffic">Run</button>
+        <div class="progress" aria-hidden="true"><b id="tProg"></b></div>
+        <p class="note" id="tStatus">Trips start from homes, pick jobs by gravity, and are assigned to roads incrementally with BPR congestion.</p>
+        <div class="checks">
+          <label for="showFlow"><input type="checkbox" id="showFlow" checked> Flow</label>
+          <label for="showCars"><input type="checkbox" id="showCars" checked> Vehicles</label>
+          <label for="autoTraffic"><input type="checkbox" id="autoTraffic" checked> Auto rerun</label>
+        </div>
+        <div class="ramp">
+          <span><i style="background:#4e9a6c"></i>Free &lt;0.5</span>
+          <span><i style="background:#d9b247"></i>0.5–0.8</span>
+          <span><i style="background:#e07c3c"></i>0.8–1.0</span>
+          <span><i style="background:#c43f39"></i>Congested &gt;1.0</span>
+        </div>
+        <p class="note">Color is volume ÷ capacity. Width is volume.</p>
+      </section>
+      <section>
+        <h2>Results</h2>
+        <dl class="kv" id="tStats"></dl>
+      </section>
+    </div>
+
+    <div class="pane" id="pane-terrain" role="tabpanel" aria-labelledby="tab-terrain" hidden>
+      <section>
+        <h2>Island</h2>
+        <div class="row2">
+          <button id="newIsland">New island</button>
+          <button id="newIslandCity">Island + city</button>
+        </div>
+        <button class="ghost" id="sgBack">Back to Hong Kong</button>
+        <p class="note">Rivers follow D8 flow routing. Width grows with catchment. Filled depressions become lakes. Arterials bridge rivers.</p>
+        <dl class="kv" id="islandStats"></dl>
+      </section>
+      <section>
+        <h2>Display</h2>
+        <div class="checks">
+          <label for="showContours"><input type="checkbox" id="showContours" checked> Contours, 25 m</label>
+          <label for="showForest"><input type="checkbox" id="showForest" checked> Forest</label>
+          <label for="showNatLabels"><input type="checkbox" id="showNatLabels" checked> Peak, river and bridge names</label>
+        </div>
+      </section>
+    </div>
+  </div>
+</aside>
+
+<div class="timebar" id="timebar" role="group" aria-label="Time of day">
+  <button class="tplay" id="tPlay" aria-pressed="false" title="Play the day">▶</button>
+  <div class="tread"><b id="tClock">12:00</b><small id="tPhase">Noon</small></div>
+  <input type="range" id="tSlider" min="0" max="24" step="0.05" value="12" aria-label="Time of day">
+  <div class="tpre">
+    <button data-t="6.4">Dawn</button><button data-t="12">Noon</button><button data-t="18.5">Dusk</button><button data-t="22">Night</button>
+  </div>
+</div>
+<nav class="dock" id="dock" aria-label="Build tools">
+  <div class="tray" id="tray">
+    <div class="tray-head"><b id="trayTitle">Zones</b><span id="trayNote"></span><button class="tray-x" id="trayClose" aria-label="Close">×</button></div>
+    <div class="tray-pane" data-cat="zone"><div class="tiles" id="tools"></div>
+      <div class="densrow"><span>Density</span><div class="seg" role="group" aria-label="Density"><button class="dbtn" data-d="1" aria-pressed="false">Low</button><button class="dbtn" data-d="2" aria-pressed="true">Medium</button><button class="dbtn" data-d="3" aria-pressed="false">High</button></div></div>
+      <p class="note" id="densNote"></p></div>
+    <div class="tray-pane" data-cat="road" hidden><div class="tiles" id="rtools"></div>
+      <p class="note">Elevated roads are straight with ramps at both ends. Motorways route around towns and hills. Seafronts, river walls, urban expressways, toll plazas, service areas, bus stops, footbridges and crossings come with the cities. The eraser removes elevated roads and motorways you drew.</p></div>
+    <div class="tray-pane" data-cat="arch" hidden><div class="chips" id="archChips"></div><p class="note" id="archNote" style="white-space:pre-line">Pick a style and paint it. Homes, shops, office crowns, factories, public buildings and parks all follow it. Roads stay.</p></div>
+    <div class="tray-pane" data-cat="lm" hidden>
+      <div class="lmbar"><div class="seg" role="group" aria-label="Landmark category"><button id="lmCatOld" aria-pressed="true">Historic</button><button id="lmCatNew" aria-pressed="false">Modern</button></div>
+        <label class="slider mini" for="lmRot"><span>Rotation</span><output id="lmRotOut" for="lmRot">0°</output></label><input type="range" id="lmRot" min="0" max="345" step="15" value="0" aria-label="Rotation">
+        <button class="ghost" id="lmAuto">Auto</button><button class="ghost" id="lmClear">Remove all</button></div>
+      <div class="chips" id="lmChips"></div></div>
+    <div class="tray-pane" data-cat="terra" hidden><div class="tiles" id="ttools"></div><p class="note">Reclaim turns sea into flat land about 3.5 m above sea level. Water and steep slopes clear the zone.</p></div>
+    <div class="tray-pane" data-cat="view" hidden><div class="tiles" id="vtools"></div>
+      <div class="seg" role="group" aria-label="View"><button id="viewBird" aria-pressed="true">Bird</button><button id="viewTop" aria-pressed="false">Plan</button><button id="viewIsland" aria-pressed="false">Island</button></div>
+      <div class="seg" role="group" aria-label="Tour"><button id="kbTour" aria-pressed="false">Tour (O)</button><button id="kbText" aria-pressed="false">Text off (L)</button><button id="kbUi" aria-pressed="false">Hide UI (H)</button></div>
+      <div class="tiltrow" id="tiltRow"><button id="kbTilt" aria-pressed="false" title="The place you look at stays sharp. The rest melts away like a model city.">Tilt-shift (M)</button><div class="tp"><label class="slider mini" for="tiltStr"><span>Blur</span><output id="tiltStrOut" for="tiltStr">60%</output></label><input type="range" id="tiltStr" min="0" max="100" step="5" value="60" aria-label="Blur strength"></div><div class="tp"><label class="slider mini" for="tiltBand"><span>Band</span><output id="tiltBandOut" for="tiltBand">40%</output></label><input type="range" id="tiltBand" min="0" max="100" step="5" value="40" aria-label="Sharp band width"></div></div>
+      <dl class="keys"><dt>W A S D / arrows</dt><dd>Move</dd><dt>Q E</dt><dd>Turn</dd><dt>Z X / + −</dt><dd>Zoom</dd><dt>T G</dt><dd>Tilt</dd><dt>Shift</dt><dd>Faster</dd><dt>H · L · O · M · Esc</dt><dd>UI · text · tour · tilt-shift · exit</dd><dt>Mouse</dt><dd>Left drag paints · right drag pans · wheel zooms · Space + drag rotates</dd><dt>1–9 · [ ] · R · Ctrl+Z</dt><dd>Tools · brush size · landmark rotation · undo</dd></dl></div>
+    <div class="tray-foot" id="brushRow"><label class="slider" for="brush"><span>Brush</span><output id="brushOut" for="brush">80 m</output></label><input type="range" id="brush" min="20" max="300" step="10" value="80"></div>
+  </div>
+  <div class="dock-tabs" role="tablist">
+    <button class="dtab" role="tab" data-cat="zone" aria-selected="true"><i>▦</i><span>Zones</span></button>
+    <button class="dtab" role="tab" data-cat="road" aria-selected="false"><i>╪</i><span>Roads</span></button>
+    <button class="dtab" role="tab" data-cat="arch" aria-selected="false"><i>◧</i><span>Styles</span></button>
+    <button class="dtab" role="tab" data-cat="lm" aria-selected="false"><i>⌂</i><span>Landmarks</span></button>
+    <button class="dtab" role="tab" data-cat="terra" aria-selected="false"><i>▲</i><span>Terrain</span></button>
+    <button class="dtab" role="tab" data-cat="view" aria-selected="false"><i>◎</i><span>View</span></button>
+  </div>
+</nav>
+<script>if (window.CB_PHONE){ var tray = document.getElementById('tray'); if (tray) tray.classList.add('closed'); }</script>
+<div class="busy" id="busy" hidden></div>
+<div class="uihint" id="uiHint" hidden>Press H to show the interface</div>
+
+<div class="osmcredit"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a><span>Terrain · USGS / NOAA</span><span>3D buildings and footbridges · HKSAR Government, Lands Department, 3D Visualisation Map (3d.map.gov.hk); data © HKSAR Government</span><span>Models · Raise3D, businessyuen (CC BY 4.0)</span></div>
+<div class="scalebar" id="scalebar" aria-hidden="true"><b id="sbBar"></b><span id="sbTxt">100 m</span></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="eo3d.js"></script>
+<script src="hk-app.js?v=6661a0d7f8" defer></script>
+
